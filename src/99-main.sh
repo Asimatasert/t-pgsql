@@ -111,6 +111,22 @@ main() {
         exit 1
     fi
 
+    # Remote staging directories: absolute, conservative characters only, no ".."
+    # component and not "/" itself. They are always passed shell-quoted, but a
+    # strict format keeps odd paths (spaces, globs, newlines) out of every
+    # remote command. A trailing slash is dropped.
+    local _flag
+    for _n in FROM_STAGING_DIR TO_STAGING_DIR; do
+        _v="${!_n}"
+        case "$_n" in FROM_*) _flag="--from-staging-dir" ;; *) _flag="--to-staging-dir" ;; esac
+        while [ "${#_v}" -gt 1 ] && [ "${_v%/}" != "$_v" ]; do _v="${_v%/}"; done
+        if ! [[ "$_v" =~ ^/[A-Za-z0-9._@+/-]+$ ]] || [[ "$_v" =~ (^|/)\.\.?(/|$) ]] || [[ "$_v" == *//* ]]; then
+            log_error "Invalid $_flag '${!_n}': expected an absolute directory path such as /var/tmp/t-pgsql (letters, digits, . _ - + @ /; no '.' or '..' parts, not '/')"
+            exit 1
+        fi
+        printf -v "$_n" '%s' "$_v"
+    done
+
     # Resolve --bwlimit (human units) to scp's Kbit/s. Strict pattern so the value
     # can never reach the arithmetic below as an injection payload. 10m=MByte/s,
     # 500k=KByte/s, bare number = KByte/s.

@@ -77,6 +77,8 @@ _t-pgsql() {
                 '--from-keep[Keep N on source]:count:' \
                 '--min-size-ratio[Fail if new dump is smaller than this percent of the previous]:percent:(0 25 50 75 100)' \
                 '--from-stale[Purge stale remote dumps older than]:time:' \
+                '--from-staging-dir[Remote staging dir on an SSH source]:dir:' \
+                '--to-staging-dir[Remote staging dir on an SSH restore target]:dir:' \
                 '--archive-output[Move aged-out dumps here]:dir:_files -/' \
                 '--archive-keep[Keep N dumps in archive]:count:' \
                 '--skip-if-recent[Skip if recent dump exists]:time:(today 24h 12h 6h 1d)' \

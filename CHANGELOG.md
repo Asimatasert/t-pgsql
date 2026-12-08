@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **`--from-staging-dir <dir>` / `--to-staging-dir <dir>`**: choose the directory an SSH
+  source (dump, fetch) or an SSH restore target uses to stage the dump. The default stays
+  `/tmp/t-pgsql`. Set a disk path such as `/var/tmp/t-pgsql` on hosts where `/tmp` is a
+  tmpfs smaller than the raw dump. In a jobs file use `staging_dir` in the profile (a
+  property of the host), or `from_staging_dir` / `to_staging_dir` on a job or in
+  `defaults`. The directory goes through the same safety check as the default one (real
+  directory, owned by the ssh user, mode 700).
+
 ## [3.15.0] - 2026-11-27
 
 ### Changed

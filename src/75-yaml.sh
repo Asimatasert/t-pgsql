@@ -309,6 +309,23 @@ build_connection() {
     fi
 }
 
+# Get the remote staging directory for one side of a job.
+# Order: job key <direction>_staging_dir, then staging_dir inside the job's
+# from:/to: block, then staging_dir of the referenced profile (a property of the
+# host, e.g. a source whose /tmp is a small tmpfs), then defaults.
+# Usage: get_staging_dir "job_name" "from|to"
+get_staging_dir() {
+    local job="$1" direction="$2" val profile
+    val=$(get_job_field "$job" "${direction}_staging_dir")
+    [ -z "$val" ] && val=$(get_job_field "$job" "$direction" "staging_dir")
+    if [ -z "$val" ]; then
+        profile=$(get_job_field "$job" "$direction" "profile")
+        [ -n "$profile" ] && val=$(get_profile_value "$profile" "staging_dir")
+    fi
+    [ -z "$val" ] && val=$(get_default_value "${direction}_staging_dir")
+    printf '%s' "$val"
+}
+
 # Get password file from profile or job config
 get_password_file() {
     local job="$1"
@@ -471,6 +488,9 @@ parse_job_to_args() {
     [ -n "$(get_job_value "$job" "archive_output")" ] && args+=" --archive-output $(pq "$(get_job_value "$job" "archive_output")")"
     [ -n "$(get_job_value "$job" "archive_keep")" ] && args+=" --archive-keep $(pq "$(get_job_value "$job" "archive_keep")")"
     [ -n "$(get_job_value "$job" "from_stale")" ] && args+=" --from-stale $(pq "$(get_job_value "$job" "from_stale")")"
+    local _sdir
+    _sdir=$(get_staging_dir "$job" "from"); [ -n "$_sdir" ] && args+=" --from-staging-dir $(pq "$_sdir")"
+    _sdir=$(get_staging_dir "$job" "to");   [ -n "$_sdir" ] && args+=" --to-staging-dir $(pq "$_sdir")"
     [ -n "$(get_job_value "$job" "skip_if_recent")" ] && args+=" --skip-if-recent $(pq "$(get_job_value "$job" "skip_if_recent")")"
 
     # Filtering options

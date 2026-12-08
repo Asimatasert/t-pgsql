@@ -227,6 +227,26 @@ purge this job's leftover staging dumps older than
 .I time
 before dumping (default 72h, 0 disables). Examples: 48h, 2d.
 .TP
+.BI \-\-from\-staging\-dir " dir"
+Directory on an SSH source where the dump is written before the transfer
+.RB ( dump ,
+.BR fetch ;
+default /tmp/t\-pgsql).
+It must be a real directory (not a symlink) owned by the ssh user; it is created
+with mode 700 when missing.
+Use a disk path such as /var/tmp/t\-pgsql when /tmp is a tmpfs smaller than the
+raw dump.
+In a jobs file:
+.B staging_dir
+in the profile, or
+.B from_staging_dir
+on the job or in defaults.
+.TP
+.BI \-\-to\-staging\-dir " dir"
+The same for an SSH restore target (default /tmp/t\-pgsql;
+.B to_staging_dir
+in a jobs file).
+.TP
 .BI \-\-skip\-if\-recent " time"
 Skip the dump if one exists within the timeframe (24h, 12h, 1d, today).
 .TP

@@ -97,6 +97,8 @@ parse_args() {
             --archive-keep) ARCHIVE_KEEP="$2"; ARCHIVE_KEEP_SET=true; shift 2 || _need_val "$1" ;;
             --min-size-ratio) MIN_SIZE_RATIO="$2"; MIN_SIZE_RATIO_SET=true; shift 2 || _need_val "$1" ;;
             --from-stale) FROM_STALE="$2"; FROM_STALE_SET=true; shift 2 || _need_val "$1" ;;
+            --from-staging-dir) FROM_STAGING_DIR="$2"; FROM_STAGING_DIR_SET=true; shift 2 || _need_val "$1" ;;
+            --to-staging-dir) TO_STAGING_DIR="$2"; TO_STAGING_DIR_SET=true; shift 2 || _need_val "$1" ;;
             --dump-name) DUMP_NAME="$2"; shift 2 || _need_val "$1" ;;
             --skip-if-recent) SKIP_IF_RECENT="$2"; shift 2 || _need_val "$1" ;;
             --from-file)

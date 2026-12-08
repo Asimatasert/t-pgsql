@@ -117,6 +117,15 @@ COMPRESS_WHERE_SET=false      # true if --compress-where passed on CLI
 FROM_STALE="72h"
 FROM_STALE_SET=false          # true if --from-stale passed on CLI
 
+# Remote staging directory: where an SSH source writes the dump before the
+# transfer (dump, fetch) and where an SSH target receives it before pg_restore.
+# It must be a real directory owned by the ssh user (created with mode 700 when
+# missing). Move it off /tmp when /tmp is a small tmpfs, e.g. /var/tmp/t-pgsql.
+FROM_STAGING_DIR="/tmp/t-pgsql"
+FROM_STAGING_DIR_SET=false    # true if --from-staging-dir passed on CLI
+TO_STAGING_DIR="/tmp/t-pgsql"
+TO_STAGING_DIR_SET=false      # true if --to-staging-dir passed on CLI
+
 # Migration / upgrade
 GLOBALS=false                 # also migrate cluster globals (roles, tablespaces)
 PG_BINDIR=""                  # dir prepended to PATH so a specific PostgreSQL

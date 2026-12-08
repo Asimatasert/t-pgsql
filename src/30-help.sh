@@ -96,7 +96,7 @@ STORAGE:
     --archive-keep <N>            Keep last N dumps in --archive-output
                                   (-1=keep all, 0=delete immediately; default: -1)
     --from-keep <N>               For SSH sources: how many dumps to keep in the remote
-                                  /tmp staging dir (default: 1, -1=all, 0=delete)
+                                  staging dir (default: 1, -1=all, 0=delete)
     --min-size-ratio <percent>    Shrink guard: fail when the new dump is smaller than
                                   this percent of the previous dump of the same name
                                   (0-100, default: 50, 0 disables). The new file is
@@ -106,6 +106,12 @@ STORAGE:
                                   staging dir — failed runs never reach the normal
                                   cleanup and would pile up there (default: 72h,
                                   0 disables). Examples: 48h, 2d
+    --from-staging-dir <dir>      Directory on an SSH source where the dump is written
+                                  before the transfer (dump, fetch). Default:
+                                  /tmp/t-pgsql. Use a disk path (e.g. /var/tmp/t-pgsql)
+                                  when /tmp is a tmpfs smaller than the raw dump.
+                                  Must be a real directory owned by the ssh user.
+    --to-staging-dir <dir>        Same for an SSH restore target (default: /tmp/t-pgsql)
     --skip-if-recent <time>       Skip if dump exists within timeframe
                                   Examples: 24h, 12h, 1d, today
     --from-file [pattern]         Fetch existing dump (for fetch command)

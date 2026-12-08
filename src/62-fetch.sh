@@ -19,7 +19,8 @@ cmd_fetch() {
 
     mkdir -p "$OUTPUT_DIR"
 
-    remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "/tmp/t-pgsql" || return 1
+    local stage_dir="$FROM_STAGING_DIR"
+    remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "$stage_dir" || return 1
 
     # Determine which file to fetch
     local remote_file=""
@@ -28,7 +29,7 @@ cmd_fetch() {
         # Only a file name (or glob) inside the staging directory is valid.
         case "$FROM_FILE" in
             */*|-*)
-                log_error "--from-file must be a file name inside /tmp/t-pgsql on the source (no '/', not starting with '-'): $FROM_FILE"
+                log_error "--from-file must be a file name inside the staging dir ($stage_dir) on the source (no '/', not starting with '-'): $FROM_FILE"
                 return 1
                 ;;
         esac
@@ -42,10 +43,10 @@ cmd_fetch() {
             from_glob="${from_glob//\?/${sq}?${sq}}"
             local glob_name
             glob_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
-                "cd /tmp/t-pgsql && ls -t -- $from_glob 2>/dev/null | head -1")
-            [ -n "$glob_name" ] && remote_file="/tmp/t-pgsql/$glob_name"
+                "cd $(shq "$stage_dir") && ls -t -- $from_glob 2>/dev/null | head -1")
+            [ -n "$glob_name" ] && remote_file="$stage_dir/$glob_name"
         else
-            remote_file="/tmp/t-pgsql/$FROM_FILE"
+            remote_file="$stage_dir/$FROM_FILE"
         fi
     else
         # Auto-find latest dump for database (--from-file or --from-file latest)
@@ -53,8 +54,8 @@ cmd_fetch() {
         local latest_re latest_name
         latest_re="^$(remote_dump_match_re "$FROM_DATABASE")"
         latest_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
-            "cd /tmp/t-pgsql && ls -t -- $(shq "$FROM_DATABASE")_*.dump* 2>/dev/null | grep -E $(shq "$latest_re") | head -1")
-        [ -n "$latest_name" ] && remote_file="/tmp/t-pgsql/$latest_name"
+            "cd $(shq "$stage_dir") && ls -t -- $(shq "$FROM_DATABASE")_*.dump* 2>/dev/null | grep -E $(shq "$latest_re") | head -1")
+        [ -n "$latest_name" ] && remote_file="$stage_dir/$latest_name"
     fi
 
     if [ -z "$remote_file" ]; then

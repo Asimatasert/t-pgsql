@@ -157,7 +157,8 @@ _explain_fetch() {
     _ex_title "fetch" "download an existing remote dump"
     _ex_sec "What it does"
     echo "  Downloads a dump that already exists on an ssh:// source (from its"
-    echo "  /tmp/t-pgsql dir) without creating a new one."
+    echo "  staging dir, /tmp/t-pgsql unless --from-staging-dir is set) without"
+    echo "  creating a new one."
     echo
     _ex_sec "Example"
     echo "  t-pgsql fetch --from \"ssh://user@host/postgres@localhost/appdb\" --from-file latest"

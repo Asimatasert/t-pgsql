@@ -356,7 +356,7 @@ cmd_dump() {
 
     if [ "$FROM_TYPE" = "ssh" ]; then
         log_info "Dumping via SSH..."
-        local remote_dump_dir="/tmp/t-pgsql"
+        local remote_dump_dir="$FROM_STAGING_DIR"
         if ! remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "$remote_dump_dir"; then
             rm -f "$dump_file"
             local _elapsed; _elapsed=$(format_elapsed $(($(date +%s) - META_START_EPOCH)))

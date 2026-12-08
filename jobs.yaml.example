@@ -36,6 +36,9 @@ profiles:
     db_host: localhost
     db_port: 5432
     password_file: ~/.secrets/staging.pass
+    # Where this host stages dumps before the transfer (default /tmp/t-pgsql).
+    # Set a disk path when /tmp is a tmpfs smaller than the raw dump.
+    staging_dir: /var/tmp/t-pgsql
 
   # Local development
   local:
@@ -338,6 +341,7 @@ jobs:
 #    and swapped in only on success, but the old data is replaced)
 # 5. Profiles can be overridden in job definitions
 # 6. Use exclude_data with schema.* wildcard: "audit.*,hr.*"
-# 7. Remote dumps are stored in /tmp/t-pgsql/ on remote servers
+# 7. Remote dumps are staged in /tmp/t-pgsql/ on remote servers; change it per host
+#    with staging_dir in the profile, or per job with from_staging_dir / to_staging_dir
 #
 # ==============================================================================

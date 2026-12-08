@@ -158,6 +158,15 @@ COMPRESS_WHERE_SET=false      # true if --compress-where passed on CLI
 FROM_STALE="72h"
 FROM_STALE_SET=false          # true if --from-stale passed on CLI
 
+# Remote staging directory: where an SSH source writes the dump before the
+# transfer (dump, fetch) and where an SSH target receives it before pg_restore.
+# It must be a real directory owned by the ssh user (created with mode 700 when
+# missing). Move it off /tmp when /tmp is a small tmpfs, e.g. /var/tmp/t-pgsql.
+FROM_STAGING_DIR="/tmp/t-pgsql"
+FROM_STAGING_DIR_SET=false    # true if --from-staging-dir passed on CLI
+TO_STAGING_DIR="/tmp/t-pgsql"
+TO_STAGING_DIR_SET=false      # true if --to-staging-dir passed on CLI
+
 # Migration / upgrade
 GLOBALS=false                 # also migrate cluster globals (roles, tablespaces)
 PG_BINDIR=""                  # dir prepended to PATH so a specific PostgreSQL
@@ -1515,7 +1524,7 @@ STORAGE:
     --archive-keep <N>            Keep last N dumps in --archive-output
                                   (-1=keep all, 0=delete immediately; default: -1)
     --from-keep <N>               For SSH sources: how many dumps to keep in the remote
-                                  /tmp staging dir (default: 1, -1=all, 0=delete)
+                                  staging dir (default: 1, -1=all, 0=delete)
     --min-size-ratio <percent>    Shrink guard: fail when the new dump is smaller than
                                   this percent of the previous dump of the same name
                                   (0-100, default: 50, 0 disables). The new file is
@@ -1525,6 +1534,12 @@ STORAGE:
                                   staging dir — failed runs never reach the normal
                                   cleanup and would pile up there (default: 72h,
                                   0 disables). Examples: 48h, 2d
+    --from-staging-dir <dir>      Directory on an SSH source where the dump is written
+                                  before the transfer (dump, fetch). Default:
+                                  /tmp/t-pgsql. Use a disk path (e.g. /var/tmp/t-pgsql)
+                                  when /tmp is a tmpfs smaller than the raw dump.
+                                  Must be a real directory owned by the ssh user.
+    --to-staging-dir <dir>        Same for an SSH restore target (default: /tmp/t-pgsql)
     --skip-if-recent <time>       Skip if dump exists within timeframe
                                   Examples: 24h, 12h, 1d, today
     --from-file [pattern]         Fetch existing dump (for fetch command)
@@ -2630,6 +2645,9 @@ load_config() {
             from_keep|from-keep) [ "$FROM_KEEP_SET" != true ] && FROM_KEEP="$value" ;;
             min_size_ratio|min-size-ratio) [ "$MIN_SIZE_RATIO_SET" != true ] && MIN_SIZE_RATIO="$value" ;;
             from_stale|from-stale) [ "$FROM_STALE_SET" != true ] && FROM_STALE="$value" ;;
+            # Remote paths: never ~-expanded (a local $HOME means nothing on the remote host).
+            from_staging_dir|from-staging-dir) [ "$FROM_STAGING_DIR_SET" != true ] && FROM_STAGING_DIR="$value" ;;
+            to_staging_dir|to-staging-dir) [ "$TO_STAGING_DIR_SET" != true ] && TO_STAGING_DIR="$value" ;;
             compress) [ "$COMPRESS_SET" != true ] && COMPRESS="$value" ;;
             compress_where|compress-where) [ "$COMPRESS_WHERE_SET" != true ] && COMPRESS_WHERE="$value" ;;
             bwlimit) [ -z "$BWLIMIT" ] && BWLIMIT="$value" ;;
@@ -3012,7 +3030,7 @@ cmd_dump() {
 
     if [ "$FROM_TYPE" = "ssh" ]; then
         log_info "Dumping via SSH..."
-        local remote_dump_dir="/tmp/t-pgsql"
+        local remote_dump_dir="$FROM_STAGING_DIR"
         if ! remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "$remote_dump_dir"; then
             rm -f "$dump_file"
             local _elapsed; _elapsed=$(format_elapsed $(($(date +%s) - META_START_EPOCH)))
@@ -3573,7 +3591,7 @@ restore_local() {
 
 restore_ssh() {
     local dump="$1"
-    local remote_dump_dir="/tmp/t-pgsql"
+    local remote_dump_dir="$TO_STAGING_DIR"
     remote_stage_prepare "$TO_SSH_PORT" "${TO_SSH_USER}@${TO_SSH_HOST}" "$remote_dump_dir" || return 1
     local remote="${remote_dump_dir}/$(basename "$dump")"
 
@@ -3682,7 +3700,8 @@ cmd_fetch() {
 
     mkdir -p "$OUTPUT_DIR"
 
-    remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "/tmp/t-pgsql" || return 1
+    local stage_dir="$FROM_STAGING_DIR"
+    remote_stage_prepare "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" "$stage_dir" || return 1
 
     # Determine which file to fetch
     local remote_file=""
@@ -3691,7 +3710,7 @@ cmd_fetch() {
         # Only a file name (or glob) inside the staging directory is valid.
         case "$FROM_FILE" in
             */*|-*)
-                log_error "--from-file must be a file name inside /tmp/t-pgsql on the source (no '/', not starting with '-'): $FROM_FILE"
+                log_error "--from-file must be a file name inside the staging dir ($stage_dir) on the source (no '/', not starting with '-'): $FROM_FILE"
                 return 1
                 ;;
         esac
@@ -3705,10 +3724,10 @@ cmd_fetch() {
             from_glob="${from_glob//\?/${sq}?${sq}}"
             local glob_name
             glob_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
-                "cd /tmp/t-pgsql && ls -t -- $from_glob 2>/dev/null | head -1")
-            [ -n "$glob_name" ] && remote_file="/tmp/t-pgsql/$glob_name"
+                "cd $(shq "$stage_dir") && ls -t -- $from_glob 2>/dev/null | head -1")
+            [ -n "$glob_name" ] && remote_file="$stage_dir/$glob_name"
         else
-            remote_file="/tmp/t-pgsql/$FROM_FILE"
+            remote_file="$stage_dir/$FROM_FILE"
         fi
     else
         # Auto-find latest dump for database (--from-file or --from-file latest)
@@ -3716,8 +3735,8 @@ cmd_fetch() {
         local latest_re latest_name
         latest_re="^$(remote_dump_match_re "$FROM_DATABASE")"
         latest_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
-            "cd /tmp/t-pgsql && ls -t -- $(shq "$FROM_DATABASE")_*.dump* 2>/dev/null | grep -E $(shq "$latest_re") | head -1")
-        [ -n "$latest_name" ] && remote_file="/tmp/t-pgsql/$latest_name"
+            "cd $(shq "$stage_dir") && ls -t -- $(shq "$FROM_DATABASE")_*.dump* 2>/dev/null | grep -E $(shq "$latest_re") | head -1")
+        [ -n "$latest_name" ] && remote_file="$stage_dir/$latest_name"
     fi
 
     if [ -z "$remote_file" ]; then
@@ -4614,7 +4633,8 @@ _explain_fetch() {
     _ex_title "fetch" "download an existing remote dump"
     _ex_sec "What it does"
     echo "  Downloads a dump that already exists on an ssh:// source (from its"
-    echo "  /tmp/t-pgsql dir) without creating a new one."
+    echo "  staging dir, /tmp/t-pgsql unless --from-staging-dir is set) without"
+    echo "  creating a new one."
     echo
     _ex_sec "Example"
     echo "  t-pgsql fetch --from \"ssh://user@host/postgres@localhost/appdb\" --from-file latest"
@@ -6067,6 +6087,23 @@ build_connection() {
     fi
 }
 
+# Get the remote staging directory for one side of a job.
+# Order: job key <direction>_staging_dir, then staging_dir inside the job's
+# from:/to: block, then staging_dir of the referenced profile (a property of the
+# host, e.g. a source whose /tmp is a small tmpfs), then defaults.
+# Usage: get_staging_dir "job_name" "from|to"
+get_staging_dir() {
+    local job="$1" direction="$2" val profile
+    val=$(get_job_field "$job" "${direction}_staging_dir")
+    [ -z "$val" ] && val=$(get_job_field "$job" "$direction" "staging_dir")
+    if [ -z "$val" ]; then
+        profile=$(get_job_field "$job" "$direction" "profile")
+        [ -n "$profile" ] && val=$(get_profile_value "$profile" "staging_dir")
+    fi
+    [ -z "$val" ] && val=$(get_default_value "${direction}_staging_dir")
+    printf '%s' "$val"
+}
+
 # Get password file from profile or job config
 get_password_file() {
     local job="$1"
@@ -6229,6 +6266,9 @@ parse_job_to_args() {
     [ -n "$(get_job_value "$job" "archive_output")" ] && args+=" --archive-output $(pq "$(get_job_value "$job" "archive_output")")"
     [ -n "$(get_job_value "$job" "archive_keep")" ] && args+=" --archive-keep $(pq "$(get_job_value "$job" "archive_keep")")"
     [ -n "$(get_job_value "$job" "from_stale")" ] && args+=" --from-stale $(pq "$(get_job_value "$job" "from_stale")")"
+    local _sdir
+    _sdir=$(get_staging_dir "$job" "from"); [ -n "$_sdir" ] && args+=" --from-staging-dir $(pq "$_sdir")"
+    _sdir=$(get_staging_dir "$job" "to");   [ -n "$_sdir" ] && args+=" --to-staging-dir $(pq "$_sdir")"
     [ -n "$(get_job_value "$job" "skip_if_recent")" ] && args+=" --skip-if-recent $(pq "$(get_job_value "$job" "skip_if_recent")")"
 
     # Filtering options
@@ -6331,6 +6371,8 @@ save_job() {
     [ "$PG_COMPRESS_LEVEL_SET" = true ] && args="$args --pg-compress-level $PG_COMPRESS_LEVEL"
     [ "$COMPRESS_WHERE" != "target" ] && args="$args --compress-where $(pq "$COMPRESS_WHERE")"
     [ "$FROM_STALE" != "72h" ] && args="$args --from-stale $(pq "$FROM_STALE")"
+    [ "$FROM_STAGING_DIR" != "/tmp/t-pgsql" ] && args="$args --from-staging-dir $(pq "$FROM_STAGING_DIR")"
+    [ "$TO_STAGING_DIR" != "/tmp/t-pgsql" ] && args="$args --to-staging-dir $(pq "$TO_STAGING_DIR")"
 
     # Streaming
     [ "$STREAM" = true ] && args="$args --stream"
@@ -6545,7 +6587,7 @@ remove_job() {
 # command itself). Anything else is silently ignored by the parser, so run_job warns.
 _JOB_KNOWN_KEYS=" command args from to password from_password to_password from_password_file to_password_file
  force verbose quiet dry_run no_meta sudo stream notify notify_on_error output dump_name keep from_keep min_size_ratio
- archive_output archive_keep from_stale skip_if_recent exclude_table exclude_data exclude_schema
+ archive_output archive_keep from_stale from_staging_dir to_staging_dir skip_if_recent exclude_table exclude_data exclude_schema
  only_table only_schema compress compress_level pg_compress_level compress_where stream_buffer bwlimit
  retries health_check health_check_after no_health_check health_check_fail retention retention_daily
  retention_weekly retention_monthly retention_yearly mask mask_rules mask_tables log log_level ping ping_start ping_fail lock_wait no_lock "
@@ -8025,6 +8067,8 @@ parse_args() {
             --archive-keep) ARCHIVE_KEEP="$2"; ARCHIVE_KEEP_SET=true; shift 2 || _need_val "$1" ;;
             --min-size-ratio) MIN_SIZE_RATIO="$2"; MIN_SIZE_RATIO_SET=true; shift 2 || _need_val "$1" ;;
             --from-stale) FROM_STALE="$2"; FROM_STALE_SET=true; shift 2 || _need_val "$1" ;;
+            --from-staging-dir) FROM_STAGING_DIR="$2"; FROM_STAGING_DIR_SET=true; shift 2 || _need_val "$1" ;;
+            --to-staging-dir) TO_STAGING_DIR="$2"; TO_STAGING_DIR_SET=true; shift 2 || _need_val "$1" ;;
             --dump-name) DUMP_NAME="$2"; shift 2 || _need_val "$1" ;;
             --skip-if-recent) SKIP_IF_RECENT="$2"; shift 2 || _need_val "$1" ;;
             --from-file)
@@ -8231,6 +8275,22 @@ main() {
         log_error "Invalid --from-stale '$FROM_STALE' (use e.g. 72h, 2d, or 0 to disable)"
         exit 1
     fi
+
+    # Remote staging directories: absolute, conservative characters only, no ".."
+    # component and not "/" itself. They are always passed shell-quoted, but a
+    # strict format keeps odd paths (spaces, globs, newlines) out of every
+    # remote command. A trailing slash is dropped.
+    local _flag
+    for _n in FROM_STAGING_DIR TO_STAGING_DIR; do
+        _v="${!_n}"
+        case "$_n" in FROM_*) _flag="--from-staging-dir" ;; *) _flag="--to-staging-dir" ;; esac
+        while [ "${#_v}" -gt 1 ] && [ "${_v%/}" != "$_v" ]; do _v="${_v%/}"; done
+        if ! [[ "$_v" =~ ^/[A-Za-z0-9._@+/-]+$ ]] || [[ "$_v" =~ (^|/)\.\.?(/|$) ]] || [[ "$_v" == *//* ]]; then
+            log_error "Invalid $_flag '${!_n}': expected an absolute directory path such as /var/tmp/t-pgsql (letters, digits, . _ - + @ /; no '.' or '..' parts, not '/')"
+            exit 1
+        fi
+        printf -v "$_n" '%s' "$_v"
+    done
 
     # Resolve --bwlimit (human units) to scp's Kbit/s. Strict pattern so the value
     # can never reach the arithmetic below as an injection payload. 10m=MByte/s,
