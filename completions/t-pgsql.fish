@@ -63,6 +63,8 @@ complete -c t-pgsql -l keep -d "Keep N local dumps"
 complete -c t-pgsql -l from-keep -d "Keep N on source"
 complete -c t-pgsql -l min-size-ratio -d "Fail if new dump is smaller than this percent of the previous" -xa "0 25 50 75 100"
 complete -c t-pgsql -l from-stale -d "Purge stale remote dumps older than"
+complete -c t-pgsql -l from-staging-dir -d "Remote staging dir on an SSH source" -x
+complete -c t-pgsql -l to-staging-dir -d "Remote staging dir on an SSH restore target" -x
 complete -c t-pgsql -l archive-output -d "Move aged-out dumps here" -ra "(__fish_complete_directories)"
 complete -c t-pgsql -l archive-keep -d "Keep N dumps in archive"
 complete -c t-pgsql -l skip-if-recent -d "Skip if recent dump exists" -xa "today 24h 12h 6h 1d"

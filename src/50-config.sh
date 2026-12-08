@@ -50,6 +50,9 @@ load_config() {
             from_keep|from-keep) [ "$FROM_KEEP_SET" != true ] && FROM_KEEP="$value" ;;
             min_size_ratio|min-size-ratio) [ "$MIN_SIZE_RATIO_SET" != true ] && MIN_SIZE_RATIO="$value" ;;
             from_stale|from-stale) [ "$FROM_STALE_SET" != true ] && FROM_STALE="$value" ;;
+            # Remote paths: never ~-expanded (a local $HOME means nothing on the remote host).
+            from_staging_dir|from-staging-dir) [ "$FROM_STAGING_DIR_SET" != true ] && FROM_STAGING_DIR="$value" ;;
+            to_staging_dir|to-staging-dir) [ "$TO_STAGING_DIR_SET" != true ] && TO_STAGING_DIR="$value" ;;
             compress) [ "$COMPRESS_SET" != true ] && COMPRESS="$value" ;;
             compress_where|compress-where) [ "$COMPRESS_WHERE_SET" != true ] && COMPRESS_WHERE="$value" ;;
             bwlimit) [ -z "$BWLIMIT" ] && BWLIMIT="$value" ;;

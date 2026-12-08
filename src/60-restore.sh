@@ -336,7 +336,7 @@ restore_local() {
 
 restore_ssh() {
     local dump="$1"
-    local remote_dump_dir="/tmp/t-pgsql"
+    local remote_dump_dir="$TO_STAGING_DIR"
     remote_stage_prepare "$TO_SSH_PORT" "${TO_SSH_USER}@${TO_SSH_HOST}" "$remote_dump_dir" || return 1
     local remote="${remote_dump_dir}/$(basename "$dump")"
 

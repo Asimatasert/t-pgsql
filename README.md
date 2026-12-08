@@ -1139,7 +1139,7 @@ notify: "telegram:TOKEN:CHAT"               # repeatable
 verbose: true
 ```
 
-Supported keys mirror the flags: `from`, `to`, `password`/`from_password`/`to_password`, `password_file`/`from_password_file`/`to_password_file`, `output`, `keep`, `from_keep`, `min_size_ratio`, `from_stale`, `archive_output`, `archive_keep`, `compress`, `compress_where`, `bwlimit`, `retries`, `exclude_table`/`exclude_data`/`exclude_schema`, `only_table`/`only_schema`, `notify` (repeatable), `ping`, `ping_start`, `ping_fail`, `lock_wait`, and booleans `verbose`/`force`/`sudo`/`no_lock`. Dashes work in place of underscores (e.g. `from-keep`). `~` is expanded only for path-type keys — never for passwords or connection strings.
+Supported keys mirror the flags: `from`, `to`, `password`/`from_password`/`to_password`, `password_file`/`from_password_file`/`to_password_file`, `output`, `keep`, `from_keep`, `min_size_ratio`, `from_stale`, `from_staging_dir`/`to_staging_dir`, `archive_output`, `archive_keep`, `compress`, `compress_where`, `bwlimit`, `retries`, `exclude_table`/`exclude_data`/`exclude_schema`, `only_table`/`only_schema`, `notify` (repeatable), `ping`, `ping_start`, `ping_fail`, `lock_wait`, and booleans `verbose`/`force`/`sudo`/`no_lock`. Dashes work in place of underscores (e.g. `from-keep`). `~` is expanded only for path-type keys — never for passwords or connection strings.
 
 ---
 
@@ -1203,6 +1203,8 @@ Supported keys mirror the flags: `from`, `to`, `password`/`from_password`/`to_pa
 | `--from-keep <N>` | Number of dumps to keep on source | `1` | No | `3`, `0` (delete), `-1` (all) |
 | `--min-size-ratio <percent>` | Shrink guard: fail when the new dump is smaller than this percent of the previous dump of the same name; see [Shrink guard](#shrink-guard) | `50` | No | `0` (off), `30`, `100` |
 | `--from-stale <time>` | With `--from-keep 0`: purge this job's leftover dumps older than `<time>` from the source staging dir before dumping (failed runs never reach the normal cleanup) | `72h` | No | `48h`, `2d`, `0` (off) |
+| `--from-staging-dir <dir>` | Directory on an SSH source where the dump is written before the transfer (`dump`, `fetch`); must be a real directory owned by the ssh user. Use a disk path when `/tmp` is a tmpfs smaller than the raw dump | `/tmp/t-pgsql` | No | `/var/tmp/t-pgsql` |
+| `--to-staging-dir <dir>` | Same for an SSH restore target | `/tmp/t-pgsql` | No | `/var/tmp/t-pgsql` |
 | `--dump-name <name>` | Custom dump filename (without timestamp) | Database name | No | `myapp-backup` |
 | `--skip-if-recent <time>` | Skip if dump exists within timeframe | - | No | `24h`, `12h`, `1d`, `today` |
 | `--file <path>` | Specific dump file for restore | - | No | `./dumps/backup.tar.gz` |

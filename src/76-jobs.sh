@@ -37,6 +37,8 @@ save_job() {
     [ "$PG_COMPRESS_LEVEL_SET" = true ] && args="$args --pg-compress-level $PG_COMPRESS_LEVEL"
     [ "$COMPRESS_WHERE" != "target" ] && args="$args --compress-where $(pq "$COMPRESS_WHERE")"
     [ "$FROM_STALE" != "72h" ] && args="$args --from-stale $(pq "$FROM_STALE")"
+    [ "$FROM_STAGING_DIR" != "/tmp/t-pgsql" ] && args="$args --from-staging-dir $(pq "$FROM_STAGING_DIR")"
+    [ "$TO_STAGING_DIR" != "/tmp/t-pgsql" ] && args="$args --to-staging-dir $(pq "$TO_STAGING_DIR")"
 
     # Streaming
     [ "$STREAM" = true ] && args="$args --stream"
@@ -251,7 +253,7 @@ remove_job() {
 # command itself). Anything else is silently ignored by the parser, so run_job warns.
 _JOB_KNOWN_KEYS=" command args from to password from_password to_password from_password_file to_password_file
  force verbose quiet dry_run no_meta sudo stream notify notify_on_error output dump_name keep from_keep min_size_ratio
- archive_output archive_keep from_stale skip_if_recent exclude_table exclude_data exclude_schema
+ archive_output archive_keep from_stale from_staging_dir to_staging_dir skip_if_recent exclude_table exclude_data exclude_schema
  only_table only_schema compress compress_level pg_compress_level compress_where stream_buffer bwlimit
  retries health_check health_check_after no_health_check health_check_fail retention retention_daily
  retention_weekly retention_monthly retention_yearly mask mask_rules mask_tables log log_level ping ping_start ping_fail lock_wait no_lock "
