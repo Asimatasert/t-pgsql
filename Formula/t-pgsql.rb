@@ -4,7 +4,7 @@
 class TPgsql < Formula
   desc "PostgreSQL database sync, backup and clone tool with notifications"
   homepage "https://github.com/Asimatasert/t-pgsql"
-  url "https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.15.0.tar.gz"
+  url "https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.16.0.tar.gz"
   sha256 "a4eaf8362770ea6625f77a2ac4bd96147a4c3f4d834789e625812e036fbd4bb5"
   license "MIT"
   head "https://github.com/Asimatasert/t-pgsql.git", branch: "master"
@@ -27,6 +27,6 @@ class TPgsql < Formula
   end
 
   test do
-    assert_match "v3.15.0", shell_output("#{bin}/t-pgsql --version")
+    assert_match "v3.16.0", shell_output("#{bin}/t-pgsql --version")
   end
 end

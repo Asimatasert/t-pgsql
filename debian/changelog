@@ -1,3 +1,9 @@
+t-pgsql (3.16.0-1) unstable; urgency=medium
+
+  * Release 3.16.0. See CHANGELOG.md for details.
+
+ -- Asim Atasert <asimatasert@outlook.com>  Tue, 08 Dec 2026 17:54:16 +0300
+
 t-pgsql (3.15.0-1) unstable; urgency=medium
 
   * Release 3.15.0. See CHANGELOG.md for details.
