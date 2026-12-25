@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **`max_age`** job key (also under `defaults:`): how old the newest dump of that job may get
+  before `doctor` warns, e.g. `max_age: 8d` for a weekly job. `0` turns the age check off for
+  the job. Jobs without it keep the built-in limit of 2 days.
+- **`doctor`** accepts `--yaml` more than once and checks every given jobs file. Other
+  commands still use the last one.
+
 ### Security
 - **`restore`** treats the name of the dump inside a `.tar.gz` strictly as a file name and
   refuses names that start with `-`. Update before you restore archives from others.

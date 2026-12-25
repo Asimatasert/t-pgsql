@@ -88,6 +88,12 @@ With
 and
 .B \-\-to
 it also tests connectivity.
+A newest dump that is 2 days old or older gives a warning; the job key
+.B max_age
+in the jobs file (for example 8d, or 0 for no age check) changes that limit for the
+dumps of the job.
+.B \-\-yaml
+may be given more than once here; every file is read.
 .TP
 .BR status " [\fIoptions\fR]"
 Show the last run of each job from the run history (read-only; it creates nothing).
@@ -619,6 +625,9 @@ t-pgsql batch all \-\-yaml prod \-\-parallel 2
 .TP
 Check the environment:
 t-pgsql doctor
+.TP
+Check backups against the limits of two jobs files:
+t-pgsql doctor \-\-output /backups \-\-yaml daily.yaml \-\-yaml weekly.yaml
 .TP
 Learn what a command does:
 t-pgsql explain clone

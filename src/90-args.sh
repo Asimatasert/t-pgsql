@@ -169,6 +169,7 @@ parse_args() {
                     # Just a name, use SCRIPT_DIR
                     JOBS_FILE="${SCRIPT_DIR}/${2}.yaml"
                 fi
+                YAML_FILES+=("$JOBS_FILE")
                 shift 2 || _need_val "$1" ;;
 
             --file) FILE="$2"; shift 2 || _need_val "$1" ;;

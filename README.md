@@ -513,7 +513,20 @@ Runs local, read-only health checks and prints `✓ / ! / ✗` findings: require
 ```bash
 ./t-pgsql doctor
 ./t-pgsql doctor --from "ssh://user@host/postgres@localhost/appdb"
+./t-pgsql doctor --output /backups --yaml daily.yaml --yaml weekly.yaml
 ```
+
+A database whose newest dump is 2 days old or older gets a warning. A job that runs less often can set its own limit with `max_age` in the jobs file:
+
+```yaml
+jobs:
+  weekly-full:
+    command: dump
+    dump_name: appdb-full
+    max_age: 8d          # weekly job: warn only after 8 days
+```
+
+The limit applies to dumps in the directory `doctor` checks (`--output`). If several jobs write the same dump name, the strictest `max_age` wins. `--yaml` can be given more than once for `doctor`; every file is read.
 
 ---
 
@@ -753,6 +766,7 @@ jobs:
 | `keep` | Number of local dumps to keep |
 | `dump_name` | Custom dump filename (without timestamp) |
 | `skip_if_recent` | Skip if dump exists within timeframe (e.g., `24h`, `1d`, `today`) |
+| `max_age` | Age at which `doctor` warns about the newest dump of this job (e.g. `26h`, `8d`; a bare number is seconds, `0` = no age check, default 2 days) |
 | `output` | Output directory for dumps |
 | `exclude_table` | Tables to exclude completely |
 | `exclude_data` | Tables to exclude data only (supports `schema.*` wildcard) |
@@ -763,7 +777,7 @@ jobs:
 | `lock_wait` | Seconds to wait for a held run lock before skipping (default `0`) |
 | `no_lock` | `true` takes no run lock |
 
-`ping`, `ping_start`, `ping_fail`, `lock_wait` and `no_lock` may also be set under `defaults:`; a job value wins. `batch` itself takes no `--ping*` options (they are rejected with exit `1`); each job pings on its own run.
+`max_age`, `ping`, `ping_start`, `ping_fail`, `lock_wait` and `no_lock` may also be set under `defaults:`; a job value wins. `batch` itself takes no `--ping*` options (they are rejected with exit `1`); each job pings on its own run.
 
 ---
 
@@ -1299,7 +1313,7 @@ Used by the `status` command.
 
 | Parameter | Description | Default | Required | Example |
 |-----------|-------------|---------|----------|---------|
-| `--yaml <name>` | Jobs YAML file. A bare name resolves to `<script-dir>/<name>.yaml`; a value containing `/` or ending in `.yaml` is used as-is | `<script-dir>/jobs.yaml` | No | `sync-30`, `./jobs/prod.yaml` |
+| `--yaml <name>` | Jobs YAML file. A bare name resolves to `<script-dir>/<name>.yaml`; a value containing `/` or ending in `.yaml` is used as-is. `doctor` accepts it more than once; other commands use the last one | `<script-dir>/jobs.yaml` | No | `sync-30`, `./jobs/prod.yaml` |
 | `--save <name>` | Save the current command + flags as a job (instead of running) | - | No | `daily_backup` |
 | `--batch <name\|all>` | Run saved job(s); equivalent to `t-pgsql batch <name\|all>` | - | No | `daily_backup`, `all` |
 | `--parallel <N>` | Number of jobs to run in parallel | `1` | No | `4` |

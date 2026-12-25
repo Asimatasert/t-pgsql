@@ -318,6 +318,21 @@ status_counts() {
     done
 }
 
+# Seconds of a max-age value (status --max-age, job key max_age); fails on a bad value.
+# Same units as the bot's duration parser (h, m, d; case-insensitive) plus s; a bare
+# number is seconds. The digits are normalised first so 08h is not read as octal.
+max_age_seconds() {
+    local num unit
+    [[ "$1" =~ ^[0-9]{1,9}[smhdSMHD]?$ ]] || return 1
+    num="${1%[smhdSMHD]}"
+    unit="$(printf '%s' "${1#"$num"}" | tr '[:upper:]' '[:lower:]')"
+    num=$((10#$num))
+    case "$unit" in
+        ""|s) echo "$num" ;;
+        *)    parse_time_to_seconds "${num}${unit}" ;;
+    esac
+}
+
 # Dump base name and output directory of a job (same rules as the bot cooldown check).
 status_job_base() {
     local job="$1" b prof d
@@ -526,7 +541,6 @@ status_history_view() {
 # ------------------------------------------------------------------------------
 STATUS_MAX_AGE_S=""
 cmd_status() {
-    local num unit
     # status reads the history with bash 4+ features; an older shell must not print a wrong
     # "No runs recorded yet." (a monitoring check would trust it), so it refuses instead.
     if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
@@ -535,19 +549,10 @@ cmd_status() {
     fi
     STATUS_MAX_AGE_S=""
     if [ -n "$STATUS_MAX_AGE" ]; then
-        # Same units as the bot's duration parser (h, m, d; case-insensitive) plus s; a bare
-        # number is seconds. The digits are normalised first so 08h is not read as octal.
-        if ! [[ "$STATUS_MAX_AGE" =~ ^[0-9]{1,9}[smhdSMHD]?$ ]]; then
+        if ! STATUS_MAX_AGE_S=$(max_age_seconds "$STATUS_MAX_AGE"); then
             log_error "Invalid --max-age '$STATUS_MAX_AGE' (use seconds or a number with a unit: 90, 90s, 30m, 26h, 2d)"
             return 2
         fi
-        num="${STATUS_MAX_AGE%[smhdSMHD]}"
-        unit="$(printf '%s' "${STATUS_MAX_AGE#"$num"}" | tr '[:upper:]' '[:lower:]')"
-        num=$((10#$num))
-        case "$unit" in
-            ""|s) STATUS_MAX_AGE_S=$num ;;
-            *)    STATUS_MAX_AGE_S=$(parse_time_to_seconds "${num}${unit}") ;;
-        esac
     fi
     if [ -n "$STATUS_LIMIT" ]; then
         if ! [[ "$STATUS_LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then

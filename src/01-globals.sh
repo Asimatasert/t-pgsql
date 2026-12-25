@@ -149,6 +149,7 @@ BOT_COOLDOWN="1h"
 # targeting the specific job.
 CURRENT_JOB_NAME="${CURRENT_JOB_NAME:-}"
 JOBS_FILE="${JOBS_FILE:-${SCRIPT_DIR}/jobs.yaml}"
+YAML_FILES=()                 # every --yaml given, in order (doctor reads all; other commands use the last)
 JOBS_ACTION=""
 JOBS_TARGET=""
 
