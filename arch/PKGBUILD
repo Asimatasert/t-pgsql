@@ -18,7 +18,7 @@ optdepends=(
     'python: for bot JSON parsing'
 )
 source=("${pkgname}-${pkgver}.tar.gz::https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('2852ec0985b3af065458b5cd7e35ef9074e69b18e53bb8a18c73841d87784cc7')
+sha256sums=('25c08e17a969ebe76f2432e19d50b7397b6a66dbf91fb706f2727e3642cf41cc')
 
 package() {
     cd "${srcdir}/${pkgname}-${pkgver}"
