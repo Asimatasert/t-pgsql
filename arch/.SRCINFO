@@ -18,6 +18,6 @@ pkgbase = t-pgsql
 	optdepends = pv: for stream progress display
 	optdepends = python: for bot JSON parsing
 	source = t-pgsql-3.17.0.tar.gz::https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.17.0.tar.gz
-	sha256sums = 25c08e17a969ebe76f2432e19d50b7397b6a66dbf91fb706f2727e3642cf41cc
+	sha256sums = f1e6098f578a445a34dcb6c575212c3cc53309010a60813db48779da18a7f3f7
 
 pkgname = t-pgsql
