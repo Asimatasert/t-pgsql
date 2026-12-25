@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [3.17.0] - 2026-12-25
 
 ### Added
 - **`max_age`** job key (also under `defaults:`): how old the newest dump of that job may get
