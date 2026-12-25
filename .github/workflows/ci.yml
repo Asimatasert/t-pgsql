@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    # mainline only: more branches here would build every pull request push twice
     branches: [master]
   pull_request:
 
