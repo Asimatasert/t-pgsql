@@ -190,11 +190,13 @@ ssh_exec() {
 # PGPASSFILE via an assignment (never argv), and cleans it up on exit.
 # The password only appears as an argument to the printf builtin, not to
 # any long-lived process (psql/pg_dump/pg_restore) argv.
+# Without mktemp the file is created exclusively (set -C); when it cannot be created or
+# made private, the script stops before the password is written.
 remote_pgpass_preamble() {
     local line
     line=$(shq "*:*:*:$(pgpass_escape "$1"):$(pgpass_escape "$2")")
     printf '%s' \
-'PGPASSFILE=$(umask 077; mktemp 2>/dev/null || { f="/tmp/.tpg.$$"; :>"$f"; echo "$f"; }); export PGPASSFILE; chmod 600 "$PGPASSFILE"; printf '"'"'%s\n'"'"' '"$line"' >"$PGPASSFILE"; trap '"'"'rm -f "$PGPASSFILE"'"'"' EXIT; '
+'PGPASSFILE=$(umask 077; mktemp 2>/dev/null || { f="/tmp/.tpg.$$"; (set -C; :>"$f") 2>/dev/null && echo "$f"; }); export PGPASSFILE; chmod 600 "$PGPASSFILE" || exit 1; printf '"'"'%s\n'"'"' '"$line"' >"$PGPASSFILE"; trap '"'"'rm -f "$PGPASSFILE"'"'"' EXIT; '
 }
 
 # Create a 600-mode .pgpass on a remote host and return its path in _RPGPASS_PATH, WITHOUT the password ever
@@ -212,7 +214,7 @@ remote_pgpass_create() {
     _RPGPASS_PATH=""
     line=$(shq "*:*:*:$(pgpass_escape "$3"):$(pgpass_escape "$4")")
     out=$(ssh_exec "$port" "$dest" \
-'f=$(umask 077; mktemp 2>/dev/null || { f="/tmp/.tpg.$$"; :>"$f"; echo "$f"; }) || exit 1; chmod 600 "$f" || { rm -f "$f"; exit 1; }; printf '"'"'%s\n'"'"' '"$line"' >"$f" || { rm -f "$f"; exit 1; }; printf '"'"'%s\n'"'"' "$f"' 2>/dev/null) || return 1
+'f=$(umask 077; mktemp 2>/dev/null || { f="/tmp/.tpg.$$"; (set -C; :>"$f") 2>/dev/null && echo "$f"; }) || exit 1; chmod 600 "$f" || { rm -f "$f"; exit 1; }; printf '"'"'%s\n'"'"' '"$line"' >"$f" || { rm -f "$f"; exit 1; }; printf '"'"'%s\n'"'"' "$f"' 2>/dev/null) || return 1
     path="${out##*$'\n'}"
     # Only accept a plain absolute path; anything else could not be removed safely.
     [[ "$path" =~ ^/[A-Za-z0-9._/+-]+$ ]] || return 1

@@ -167,7 +167,7 @@ EOF
     local tar_args=("$dump_name")
     [ -f "$temp_dir/metadata.yaml" ] && tar_args+=("metadata.yaml")
     local new_tar="${tar_file}.tpgtmp.$$"
-    if (cd "$temp_dir" && COPYFILE_DISABLE=1 tar -czf "$new_tar" "${tar_args[@]}" 2>/dev/null) && [ -s "$new_tar" ]; then
+    if (cd "$temp_dir" && COPYFILE_DISABLE=1 tar -czf "$new_tar" -- "${tar_args[@]}" 2>/dev/null) && [ -s "$new_tar" ]; then
         mv -f "$new_tar" "$tar_file"
         log_debug "Metadata updated with target info"
     else
@@ -196,8 +196,10 @@ extract_dump() {
             # Reject absolute paths and any '..' component; require a plain relative name.
             case "$dump_name" in
                 /*|*/../*|../*|*/..|..) log_error "Unsafe archive member (path traversal), refusing to extract: $dump_name"; return 1 ;;
+                # A name is never an option: refuse it here, and end the options below.
+                -*) log_error "Unsafe archive member (starts with '-'), refusing to extract: $dump_name"; return 1 ;;
             esac
-            tar -xzf "$file" -C "$extract_dir" "$dump_name" 2>/dev/null
+            tar -xzf "$file" -C "$extract_dir" -- "$dump_name" 2>/dev/null
             # Confirm the extracted file really landed inside extract_dir (defends against
             # symlink/edge cases the name check might miss on non-GNU tar).
             local out="${extract_dir}/${dump_name}" real base

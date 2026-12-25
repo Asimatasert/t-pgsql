@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- **`restore`** treats the name of the dump inside a `.tar.gz` strictly as a file name and
+  refuses names that start with `-`. Update before you restore archives from others.
+- **`upgrade` and `clone --globals`** read the globals dump of the source in psql's restricted
+  mode, so only SQL is run from it. This needs a psql with the August 2025 fixes (13.22, 14.19,
+  15.14, 16.10, 17.6 or newer) where the globals are applied: locally, or on the target host
+  for an SSH target. With an older psql the globals are not applied and an error says so.
+- **`fetch`** accepts only a file name that matches the requested database or pattern from the
+  source host.
+- On SSH hosts without a working `mktemp`, the temporary password file is created exclusively,
+  and the command stops when it cannot be made private.
+
 ## [3.16.0] - 2026-12-08
 
 ### Added

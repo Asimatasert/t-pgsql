@@ -1314,7 +1314,7 @@ Used by the `status` command.
 
 | Parameter | Description | Default | Required | Example |
 |-----------|-------------|---------|----------|---------|
-| `--globals` | Also migrate cluster globals (roles, tablespaces) via `pg_dumpall --globals-only`; pre-existing roles are tolerated. Forced on by `upgrade`. | `false` | No | - |
+| `--globals` | Also migrate cluster globals (roles, tablespaces) via `pg_dumpall --globals-only`; pre-existing roles are tolerated. Needs psql 13.22, 14.19, 15.14, 16.10, 17.6 or newer where the globals are applied. Forced on by `upgrade`. | `false` | No | - |
 | `--pg-bindir <dir>` | Prepend `<dir>` to `PATH` to pick a specific PostgreSQL client version for **local** `pg_dump`/`pg_restore`/`psql`/`createdb`/`pg_dumpall` (not SSH-remote) | - | No | `/usr/lib/postgresql/18/bin` |
 
 ### Bot Parameters
