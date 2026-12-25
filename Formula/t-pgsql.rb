@@ -5,7 +5,7 @@ class TPgsql < Formula
   desc "PostgreSQL database sync, backup and clone tool with notifications"
   homepage "https://github.com/Asimatasert/t-pgsql"
   url "https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.16.1.tar.gz"
-  sha256 "2852ec0985b3af065458b5cd7e35ef9074e69b18e53bb8a18c73841d87784cc7"
+  sha256 "25c08e17a969ebe76f2432e19d50b7397b6a66dbf91fb706f2727e3642cf41cc"
   license "MIT"
   head "https://github.com/Asimatasert/t-pgsql.git", branch: "master"
 
