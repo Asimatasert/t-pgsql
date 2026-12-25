@@ -1,6 +1,6 @@
 pkgbase = t-pgsql
 	pkgdesc = PostgreSQL database sync, backup and clone tool with notifications
-	pkgver = 3.16.0
+	pkgver = 3.16.1
 	pkgrel = 1
 	url = https://github.com/Asimatasert/t-pgsql
 	arch = any
@@ -17,7 +17,7 @@ pkgbase = t-pgsql
 	optdepends = bzip2: for .bz2 compressed dumps
 	optdepends = pv: for stream progress display
 	optdepends = python: for bot JSON parsing
-	source = t-pgsql-3.16.0.tar.gz::https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.16.0.tar.gz
+	source = t-pgsql-3.16.1.tar.gz::https://github.com/Asimatasert/t-pgsql/archive/refs/tags/v3.16.1.tar.gz
 	sha256sums = 2852ec0985b3af065458b5cd7e35ef9074e69b18e53bb8a18c73841d87784cc7
 
 pkgname = t-pgsql
