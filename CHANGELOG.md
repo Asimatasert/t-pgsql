@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`doctor`** accepts `--yaml` more than once and checks every given jobs file. Other
   commands still use the last one.
 
+## [3.16.1] - 2026-12-25
+
 ### Security
 - **`restore`** treats the name of the dump inside a `.tar.gz` strictly as a file name and
   refuses names that start with `-`. Update before you restore archives from others.
