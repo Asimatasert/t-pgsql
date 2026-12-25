@@ -227,8 +227,15 @@ _explain_doctor() {
     echo "  dump is, whether the newest archives are readable, and the jobs file. Add"
     echo "  --from/--to to also test connectivity. Exits non-zero if it finds a problem."
     echo
+    _ex_sec "Backup age"
+    echo "  A database whose newest dump is 2 days old or older gets a warning. For a job"
+    echo "  that runs less often, set max_age on the job (or under defaults:) in the jobs"
+    echo "  file: 8d, 26h, 90m; 0 turns the age check off. Repeat --yaml to read several"
+    echo "  jobs files."
+    echo
     _ex_sec "Example"
     echo "  t-pgsql doctor"
+    echo "  t-pgsql doctor --output /backups --yaml daily.yaml --yaml weekly.yaml"
     echo "  t-pgsql doctor --from \"ssh://user@host/postgres@localhost/appdb\""
     _ex_see "explain list"
 }

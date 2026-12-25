@@ -190,6 +190,7 @@ BOT_COOLDOWN="1h"
 # targeting the specific job.
 CURRENT_JOB_NAME="${CURRENT_JOB_NAME:-}"
 JOBS_FILE="${JOBS_FILE:-${SCRIPT_DIR}/jobs.yaml}"
+YAML_FILES=()                 # every --yaml given, in order (doctor reads all; other commands use the last)
 JOBS_ACTION=""
 JOBS_TARGET=""
 
@@ -1460,6 +1461,7 @@ COMMANDS:
                   clean --from <conn> --keep <N>
                   clean --dump-name <name> --retention
     doctor      Check the environment and backup health (add --from/--to to test connectivity)
+                  doctor [--output <dir>] [--yaml <file>]...  (job key max_age sets the age limit)
     status      Show the last run of each job from the run history (read-only);
                 with --max-age it is a monitoring check (exit 3 when stale)
                   status [--yaml <file>] [--output <dir>] [--name <name>] [--json]
@@ -4743,8 +4745,15 @@ _explain_doctor() {
     echo "  dump is, whether the newest archives are readable, and the jobs file. Add"
     echo "  --from/--to to also test connectivity. Exits non-zero if it finds a problem."
     echo
+    _ex_sec "Backup age"
+    echo "  A database whose newest dump is 2 days old or older gets a warning. For a job"
+    echo "  that runs less often, set max_age on the job (or under defaults:) in the jobs"
+    echo "  file: 8d, 26h, 90m; 0 turns the age check off. Repeat --yaml to read several"
+    echo "  jobs files."
+    echo
     _ex_sec "Example"
     echo "  t-pgsql doctor"
+    echo "  t-pgsql doctor --output /backups --yaml daily.yaml --yaml weekly.yaml"
     echo "  t-pgsql doctor --from \"ssh://user@host/postgres@localhost/appdb\""
     _ex_see "explain list"
 }
@@ -5014,8 +5023,50 @@ _dok_tool() {
     fi
 }
 
+# Freshness limits from the jobs files: DOK_LIMITS gets one "base<TAB>seconds<TAB>value"
+# line per job that sets max_age (on the job or under defaults:) and writes to OUTPUT_DIR.
+# Bad values are warned about and skipped, so the built-in limit stays in force.
+DOK_DEFAULT_MAX_AGE=172800   # 2 days
+DOK_LIMITS=""
+_dok_load_limits() {
+    local f job raw secs here
+    DOK_LIMITS=""
+    here=$(_lock_norm_dir "$OUTPUT_DIR")
+    for f in "$@"; do
+        [ -f "$f" ] || continue
+        while IFS= read -r job; do
+            [ -z "$job" ] && continue
+            raw=$(JOBS_FILE="$f" get_job_value "$job" "max_age")
+            [ -z "$raw" ] && continue
+            if ! secs=$(max_age_seconds "$raw"); then
+                _dok_warn "job $(pq "$job"): invalid max_age $(pq "$raw") ignored (use 90, 90s, 30m, 26h, 8d; 0 = off)"
+                continue
+            fi
+            JOBS_FILE="$f" status_job_base "$job"
+            [ "$(_lock_norm_dir "$J_DIR")" = "$here" ] || continue
+            DOK_LIMITS+="${J_BASE}"$'\t'"${secs}"$'\t'"${raw}"$'\n'
+        done < <(status_job_names "$f")
+    done
+}
+
+# Limit of one dump base: DOK_MAX_S (seconds) and DOK_MAX_RAW (as written, empty when it is
+# the built-in one). With several jobs for one base the strictest wins; 0 (off) is weakest.
+_dok_limit_for() {
+    local want="$1" b s r
+    DOK_MAX_S=""; DOK_MAX_RAW=""
+    while IFS=$'\t' read -r b s r; do
+        [ "$b" = "$want" ] && [ -n "$s" ] || continue
+        if [ -z "$DOK_MAX_S" ] || { [ "$s" -gt 0 ] && { [ "$DOK_MAX_S" -eq 0 ] || [ "$s" -lt "$DOK_MAX_S" ]; }; }; then
+            DOK_MAX_S="$s"; DOK_MAX_RAW="$r"
+        fi
+    done <<< "$DOK_LIMITS"
+    [ -n "$DOK_MAX_S" ] || DOK_MAX_S="$DOK_DEFAULT_MAX_AGE"
+}
+
 cmd_doctor() {
     DOCTOR_WARN=0; DOCTOR_FAIL=0
+    local -a yamls=("$JOBS_FILE")
+    [ "${#YAML_FILES[@]}" -gt 0 ] && yamls=("${YAML_FILES[@]}")
     echo -e "${BOLD}t-pgsql doctor${NC} — environment & backup health"
 
     # ---- Toolchain --------------------------------------------------------
@@ -5059,8 +5110,9 @@ cmd_doctor() {
     if [ -z "$bases" ]; then
         _dok_note "no dumps found in $OUTPUT_DIR"
     else
-        local now base newest mt age count
+        local now base newest mt age count info
         now=$(date +%s)
+        _dok_load_limits "${yamls[@]}"
         while IFS= read -r base; do
             [ -z "$base" ] && continue
             newest=$(list_dumps_for_base "$OUTPUT_DIR" "$base" | head -1)
@@ -5068,10 +5120,14 @@ cmd_doctor() {
             mt=$(_dok_mtime "$newest"); [ -z "$mt" ] && continue
             age=$((now - mt))
             count=$(list_dumps_for_base "$OUTPUT_DIR" "$base" | wc -l | tr -d ' ')
-            if [ "$age" -ge 172800 ]; then
-                _dok_warn "$base — newest dump is $(_dok_age "$age") old (${count} kept)"
+            _dok_limit_for "$base"
+            info="${count} kept"
+            if [ "$DOK_MAX_S" -eq 0 ]; then info="$info, age check off"
+            elif [ -n "$DOK_MAX_RAW" ]; then info="$info, max_age $DOK_MAX_RAW"; fi
+            if [ "$DOK_MAX_S" -gt 0 ] && [ "$age" -ge "$DOK_MAX_S" ]; then
+                _dok_warn "$base — newest dump is $(_dok_age "$age") old (${info})"
             else
-                _dok_ok "$base — newest $(_dok_age "$age") ago (${count} kept)"
+                _dok_ok "$base — newest $(_dok_age "$age") ago (${info})"
             fi
         done <<< "$bases"
     fi
@@ -5139,19 +5195,20 @@ cmd_doctor() {
 
     # ---- Jobs configuration ----------------------------------------------
     _dok_head "Jobs configuration"
-    if [ -f "$JOBS_FILE" ]; then
-        local jc
-        jc=$(awk '/^jobs:/{f=1;next} /^[a-zA-Z]/{if($0!~/^jobs:/)f=0} f&&/^  [a-zA-Z0-9_-]+:/{c++} END{print c+0}' "$JOBS_FILE")
-        _dok_ok "jobs file: $JOBS_FILE (${jc} job(s))"
-        local pf exp
+    local yf jc pf exp
+    for yf in "${yamls[@]}"; do
+        if [ ! -f "$yf" ]; then
+            _dok_note "no jobs file at $yf (optional)"
+            continue
+        fi
+        jc=$(awk '/^jobs:/{f=1;next} /^[a-zA-Z]/{if($0!~/^jobs:/)f=0} f&&/^  [a-zA-Z0-9_-]+:/{c++} END{print c+0}' "$yf")
+        _dok_ok "jobs file: $yf (${jc} job(s))"
         while IFS= read -r pf; do
             [ -z "$pf" ] && continue
             exp="${pf/#\~/$HOME}"
             [ -f "$exp" ] || _dok_warn "job password file not found: $pf"
-        done < <(grep -hoE 'password_file:[[:space:]]*"?[^"]+' "$JOBS_FILE" 2>/dev/null | sed -E 's/.*password_file:[[:space:]]*"?//')
-    else
-        _dok_note "no jobs file at $JOBS_FILE (optional)"
-    fi
+        done < <(grep -hoE 'password_file:[[:space:]]*"?[^"]+' "$yf" 2>/dev/null | sed -E 's/.*password_file:[[:space:]]*"?//')
+    done
 
     # ---- Connections (only if a connection was supplied) ------------------
     if [ -n "$FROM_CONNECTION" ] || [ "${#TO_CONNECTIONS[@]}" -gt 0 ]; then
@@ -5507,6 +5564,21 @@ status_counts() {
     done
 }
 
+# Seconds of a max-age value (status --max-age, job key max_age); fails on a bad value.
+# Same units as the bot's duration parser (h, m, d; case-insensitive) plus s; a bare
+# number is seconds. The digits are normalised first so 08h is not read as octal.
+max_age_seconds() {
+    local num unit
+    [[ "$1" =~ ^[0-9]{1,9}[smhdSMHD]?$ ]] || return 1
+    num="${1%[smhdSMHD]}"
+    unit="$(printf '%s' "${1#"$num"}" | tr '[:upper:]' '[:lower:]')"
+    num=$((10#$num))
+    case "$unit" in
+        ""|s) echo "$num" ;;
+        *)    parse_time_to_seconds "${num}${unit}" ;;
+    esac
+}
+
 # Dump base name and output directory of a job (same rules as the bot cooldown check).
 status_job_base() {
     local job="$1" b prof d
@@ -5715,7 +5787,6 @@ status_history_view() {
 # ------------------------------------------------------------------------------
 STATUS_MAX_AGE_S=""
 cmd_status() {
-    local num unit
     # status reads the history with bash 4+ features; an older shell must not print a wrong
     # "No runs recorded yet." (a monitoring check would trust it), so it refuses instead.
     if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
@@ -5724,19 +5795,10 @@ cmd_status() {
     fi
     STATUS_MAX_AGE_S=""
     if [ -n "$STATUS_MAX_AGE" ]; then
-        # Same units as the bot's duration parser (h, m, d; case-insensitive) plus s; a bare
-        # number is seconds. The digits are normalised first so 08h is not read as octal.
-        if ! [[ "$STATUS_MAX_AGE" =~ ^[0-9]{1,9}[smhdSMHD]?$ ]]; then
+        if ! STATUS_MAX_AGE_S=$(max_age_seconds "$STATUS_MAX_AGE"); then
             log_error "Invalid --max-age '$STATUS_MAX_AGE' (use seconds or a number with a unit: 90, 90s, 30m, 26h, 2d)"
             return 2
         fi
-        num="${STATUS_MAX_AGE%[smhdSMHD]}"
-        unit="$(printf '%s' "${STATUS_MAX_AGE#"$num"}" | tr '[:upper:]' '[:lower:]')"
-        num=$((10#$num))
-        case "$unit" in
-            ""|s) STATUS_MAX_AGE_S=$num ;;
-            *)    STATUS_MAX_AGE_S=$(parse_time_to_seconds "${num}${unit}") ;;
-        esac
     fi
     if [ -n "$STATUS_LIMIT" ]; then
         if ! [[ "$STATUS_LIMIT" =~ ^[1-9][0-9]{0,5}$ ]]; then
@@ -6626,7 +6688,7 @@ remove_job() {
 # Keys a job may carry in jobs.yaml (everything parse_job_to_args / run_job reads, plus the
 # command itself). Anything else is silently ignored by the parser, so run_job warns.
 _JOB_KNOWN_KEYS=" command args from to password from_password to_password from_password_file to_password_file
- force verbose quiet dry_run no_meta sudo stream notify notify_on_error output dump_name keep from_keep min_size_ratio
+ force verbose quiet dry_run no_meta sudo stream notify notify_on_error output dump_name keep from_keep min_size_ratio max_age
  archive_output archive_keep from_stale from_staging_dir to_staging_dir skip_if_recent exclude_table exclude_data exclude_schema
  only_table only_schema compress compress_level pg_compress_level compress_where stream_buffer bwlimit
  retries health_check health_check_after no_health_check health_check_fail retention retention_daily
@@ -8179,6 +8241,7 @@ parse_args() {
                     # Just a name, use SCRIPT_DIR
                     JOBS_FILE="${SCRIPT_DIR}/${2}.yaml"
                 fi
+                YAML_FILES+=("$JOBS_FILE")
                 shift 2 || _need_val "$1" ;;
 
             --file) FILE="$2"; shift 2 || _need_val "$1" ;;

@@ -44,8 +44,50 @@ _dok_tool() {
     fi
 }
 
+# Freshness limits from the jobs files: DOK_LIMITS gets one "base<TAB>seconds<TAB>value"
+# line per job that sets max_age (on the job or under defaults:) and writes to OUTPUT_DIR.
+# Bad values are warned about and skipped, so the built-in limit stays in force.
+DOK_DEFAULT_MAX_AGE=172800   # 2 days
+DOK_LIMITS=""
+_dok_load_limits() {
+    local f job raw secs here
+    DOK_LIMITS=""
+    here=$(_lock_norm_dir "$OUTPUT_DIR")
+    for f in "$@"; do
+        [ -f "$f" ] || continue
+        while IFS= read -r job; do
+            [ -z "$job" ] && continue
+            raw=$(JOBS_FILE="$f" get_job_value "$job" "max_age")
+            [ -z "$raw" ] && continue
+            if ! secs=$(max_age_seconds "$raw"); then
+                _dok_warn "job $(pq "$job"): invalid max_age $(pq "$raw") ignored (use 90, 90s, 30m, 26h, 8d; 0 = off)"
+                continue
+            fi
+            JOBS_FILE="$f" status_job_base "$job"
+            [ "$(_lock_norm_dir "$J_DIR")" = "$here" ] || continue
+            DOK_LIMITS+="${J_BASE}"$'\t'"${secs}"$'\t'"${raw}"$'\n'
+        done < <(status_job_names "$f")
+    done
+}
+
+# Limit of one dump base: DOK_MAX_S (seconds) and DOK_MAX_RAW (as written, empty when it is
+# the built-in one). With several jobs for one base the strictest wins; 0 (off) is weakest.
+_dok_limit_for() {
+    local want="$1" b s r
+    DOK_MAX_S=""; DOK_MAX_RAW=""
+    while IFS=$'\t' read -r b s r; do
+        [ "$b" = "$want" ] && [ -n "$s" ] || continue
+        if [ -z "$DOK_MAX_S" ] || { [ "$s" -gt 0 ] && { [ "$DOK_MAX_S" -eq 0 ] || [ "$s" -lt "$DOK_MAX_S" ]; }; }; then
+            DOK_MAX_S="$s"; DOK_MAX_RAW="$r"
+        fi
+    done <<< "$DOK_LIMITS"
+    [ -n "$DOK_MAX_S" ] || DOK_MAX_S="$DOK_DEFAULT_MAX_AGE"
+}
+
 cmd_doctor() {
     DOCTOR_WARN=0; DOCTOR_FAIL=0
+    local -a yamls=("$JOBS_FILE")
+    [ "${#YAML_FILES[@]}" -gt 0 ] && yamls=("${YAML_FILES[@]}")
     echo -e "${BOLD}t-pgsql doctor${NC} — environment & backup health"
 
     # ---- Toolchain --------------------------------------------------------
@@ -89,8 +131,9 @@ cmd_doctor() {
     if [ -z "$bases" ]; then
         _dok_note "no dumps found in $OUTPUT_DIR"
     else
-        local now base newest mt age count
+        local now base newest mt age count info
         now=$(date +%s)
+        _dok_load_limits "${yamls[@]}"
         while IFS= read -r base; do
             [ -z "$base" ] && continue
             newest=$(list_dumps_for_base "$OUTPUT_DIR" "$base" | head -1)
@@ -98,10 +141,14 @@ cmd_doctor() {
             mt=$(_dok_mtime "$newest"); [ -z "$mt" ] && continue
             age=$((now - mt))
             count=$(list_dumps_for_base "$OUTPUT_DIR" "$base" | wc -l | tr -d ' ')
-            if [ "$age" -ge 172800 ]; then
-                _dok_warn "$base — newest dump is $(_dok_age "$age") old (${count} kept)"
+            _dok_limit_for "$base"
+            info="${count} kept"
+            if [ "$DOK_MAX_S" -eq 0 ]; then info="$info, age check off"
+            elif [ -n "$DOK_MAX_RAW" ]; then info="$info, max_age $DOK_MAX_RAW"; fi
+            if [ "$DOK_MAX_S" -gt 0 ] && [ "$age" -ge "$DOK_MAX_S" ]; then
+                _dok_warn "$base — newest dump is $(_dok_age "$age") old (${info})"
             else
-                _dok_ok "$base — newest $(_dok_age "$age") ago (${count} kept)"
+                _dok_ok "$base — newest $(_dok_age "$age") ago (${info})"
             fi
         done <<< "$bases"
     fi
@@ -169,19 +216,20 @@ cmd_doctor() {
 
     # ---- Jobs configuration ----------------------------------------------
     _dok_head "Jobs configuration"
-    if [ -f "$JOBS_FILE" ]; then
-        local jc
-        jc=$(awk '/^jobs:/{f=1;next} /^[a-zA-Z]/{if($0!~/^jobs:/)f=0} f&&/^  [a-zA-Z0-9_-]+:/{c++} END{print c+0}' "$JOBS_FILE")
-        _dok_ok "jobs file: $JOBS_FILE (${jc} job(s))"
-        local pf exp
+    local yf jc pf exp
+    for yf in "${yamls[@]}"; do
+        if [ ! -f "$yf" ]; then
+            _dok_note "no jobs file at $yf (optional)"
+            continue
+        fi
+        jc=$(awk '/^jobs:/{f=1;next} /^[a-zA-Z]/{if($0!~/^jobs:/)f=0} f&&/^  [a-zA-Z0-9_-]+:/{c++} END{print c+0}' "$yf")
+        _dok_ok "jobs file: $yf (${jc} job(s))"
         while IFS= read -r pf; do
             [ -z "$pf" ] && continue
             exp="${pf/#\~/$HOME}"
             [ -f "$exp" ] || _dok_warn "job password file not found: $pf"
-        done < <(grep -hoE 'password_file:[[:space:]]*"?[^"]+' "$JOBS_FILE" 2>/dev/null | sed -E 's/.*password_file:[[:space:]]*"?//')
-    else
-        _dok_note "no jobs file at $JOBS_FILE (optional)"
-    fi
+        done < <(grep -hoE 'password_file:[[:space:]]*"?[^"]+' "$yf" 2>/dev/null | sed -E 's/.*password_file:[[:space:]]*"?//')
+    done
 
     # ---- Connections (only if a connection was supplied) ------------------
     if [ -n "$FROM_CONNECTION" ] || [ "${#TO_CONNECTIONS[@]}" -gt 0 ]; then

@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **`max_age`** job key (also under `defaults:`): how old the newest dump of that job may get
+  before `doctor` warns, e.g. `max_age: 8d` for a weekly job. `0` turns the age check off for
+  the job. Jobs without it keep the built-in limit of 2 days.
+- **`doctor`** accepts `--yaml` more than once and checks every given jobs file. Other
+  commands still use the last one.
+
 ## [3.16.1] - 2026-12-25
 
 ### Security

@@ -28,6 +28,7 @@ COMMANDS:
                   clean --from <conn> --keep <N>
                   clean --dump-name <name> --retention
     doctor      Check the environment and backup health (add --from/--to to test connectivity)
+                  doctor [--output <dir>] [--yaml <file>]...  (job key max_age sets the age limit)
     status      Show the last run of each job from the run history (read-only);
                 with --max-age it is a monitoring check (exit 3 when stale)
                   status [--yaml <file>] [--output <dir>] [--name <name>] [--json]
