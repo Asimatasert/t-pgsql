@@ -60,12 +60,27 @@ dump_source_globals() {
     return $rc
 }
 
+# Print the globals SQL file ($1) for psql in restricted mode (\restrict with a random
+# token), as pg_dumpall itself does in current versions: the file comes from the source
+# server, so only SQL may be read from it. The first four lines make a psql that does not
+# know \restrict stop before it reads the dump. The \restrict / \unrestrict lines written
+# by pg_dumpall are dropped, because they do not nest.
+restricted_globals() {
+    local token
+    token="$(od -An -v -N32 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')"
+    [ "${#token}" -eq 64 ] || return 1
+    printf '%s\n' '\set ON_ERROR_STOP on' "\\restrict $token" "\\unrestrict $token" \
+        '\set ON_ERROR_STOP off' "\\restrict $token"
+    LC_ALL=C sed -E '/^\\(un)?restrict [A-Za-z0-9]+$/d' "$1"
+}
+
 # Apply a globals SQL file ($1) to the CURRENTLY-PARSED target (TO_* vars).
 # Handles both local/TCP and SSH targets. Roles/tablespaces are cluster-wide, so
 # they are applied on the target's 'postgres' database. Pre-existing roles produce
 # harmless "already exists" notices, which are tolerated (nonzero return).
 apply_globals_to_target() {
-    local gfile="$1" errout=""
+    local gfile="$1" errout="" sql
+    sql="$(restricted_globals "$gfile")" || { log_error "Cannot prepare the globals dump for psql"; return 1; }
     # psql doesn't stop on statement errors, so capture stderr and decide from it:
     # "already exists" notices (pre-existing roles) are benign; any OTHER error is real
     # and must NOT be reported as a clean success.
@@ -85,18 +100,26 @@ apply_globals_to_target() {
         for _ in 1 2 3 4 5; do
             term="__TPG_GLOBALS_$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')__"
             [ "${#term}" -gt 20 ] || { log_error "Cannot generate a random here-doc terminator"; return 1; }
-            grep -Fxq -- "$term" "$gfile" || break
+            grep -Fxq -- "$term" <<< "$sql" || break
             term=""
         done
         [ -n "$term" ] || { log_error "Cannot find a here-doc terminator absent from the globals dump"; return 1; }
         rcmd+=" <<'$term'
-$(cat "$gfile")
+$sql
 $term"
         errout=$(ssh_exec "$TO_SSH_PORT" "${TO_SSH_USER}@${TO_SSH_HOST}" "$rcmd" 2>&1 >/dev/null)
     else
         setup_local_pgpass "$TO_DB_USER" "$TO_DB_PASSWORD"
-        errout=$(psql -U "$TO_DB_USER" -h "$TO_DB_HOST" -p "$TO_DB_PORT" -d postgres -f "$gfile" 2>&1 >/dev/null)
+        errout=$(psql -U "$TO_DB_USER" -h "$TO_DB_HOST" -p "$TO_DB_PORT" -d postgres <<< "$sql" 2>&1 >/dev/null)
         cleanup_local_pgpass
+    fi
+    if printf '%s\n' "$errout" | grep -Fq 'invalid command \restrict'; then
+        log_error "Globals not applied: psql on the target side is too old to read them safely (needs 13.22, 14.19, 15.14, 16.10, 17.6 or newer)"
+        return 1
+    fi
+    if printf '%s\n' "$errout" | grep -Fq 'backslash commands are restricted'; then
+        log_error "The globals dump of the source holds psql commands; they were not run. Check the source server"
+        return 1
     fi
     if printf '%s\n' "$errout" | grep -i 'ERROR:' | grep -qiv 'already exists'; then
         return 1

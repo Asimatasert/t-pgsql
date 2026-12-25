@@ -44,6 +44,14 @@ cmd_fetch() {
             local glob_name
             glob_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
                 "cd $(shq "$stage_dir") && ls -t -- $from_glob 2>/dev/null | head -1")
+            # The answer comes from the source host: accept only a plain name that matches the
+            # request.
+            local glob_pat; glob_pat=$(printf '%s' "$FROM_FILE" | sed 's/[][\\()|]/\\&/g')
+            # shellcheck disable=SC2053  # the right side is a pattern on purpose
+            if [[ "$glob_name" == */* || "$glob_name" == *[[:cntrl:]]* ]] || { [ -n "$glob_name" ] && [[ "$glob_name" != $glob_pat ]]; }; then
+                log_error "The source returned a file name that does not match $FROM_FILE; refusing to fetch it"
+                return 1
+            fi
             [ -n "$glob_name" ] && remote_file="$stage_dir/$glob_name"
         else
             remote_file="$stage_dir/$FROM_FILE"
@@ -55,6 +63,11 @@ cmd_fetch() {
         latest_re="^$(remote_dump_match_re "$FROM_DATABASE")"
         latest_name=$(ssh_exec "$FROM_SSH_PORT" "${FROM_SSH_USER}@${FROM_SSH_HOST}" \
             "cd $(shq "$stage_dir") && ls -t -- $(shq "$FROM_DATABASE")_*.dump* 2>/dev/null | grep -E $(shq "$latest_re") | head -1")
+        # Same check as on the source, on the answer.
+        if [ -n "$latest_name" ] && ! [[ "$latest_name" =~ $latest_re ]]; then
+            log_error "The source returned a file name that is not a dump of $FROM_DATABASE; refusing to fetch it"
+            return 1
+        fi
         [ -n "$latest_name" ] && remote_file="$stage_dir/$latest_name"
     fi
 

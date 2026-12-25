@@ -329,6 +329,7 @@ Retry a failed scp transfer n extra times, with backoff (default 0).
 .B \-\-globals
 Also migrate cluster globals (roles, tablespaces) to every target. Implied by
 .BR upgrade .
+Needs psql 13.22, 14.19, 15.14, 16.10, 17.6 or newer where the globals are applied.
 .TP
 .BI \-\-pg\-bindir " directory"
 Use the PostgreSQL client tools in this directory for local operations. It does not
